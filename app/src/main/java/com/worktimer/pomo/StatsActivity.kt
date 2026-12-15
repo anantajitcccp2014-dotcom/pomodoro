@@ -129,7 +129,6 @@ class StatsActivity : AppCompatActivity() {
         val first = list.first().from
         val last = list.last().to
         val total = bars.sumOf { it.total }
-        val active = bars.count { it.total > 0 }
         var pomoCount = 0
         for ((day, m) in pomos) {
             if (day < first || day > last) continue
@@ -150,8 +149,27 @@ class StatsActivity : AppCompatActivity() {
         }
         summaryText.text = buildString {
             append("$currentName: ${Fmt.duration(current)}")
-            append("\nЗа $span: ${Fmt.duration(total)} · гхатик: $pomoCount")
-            if (active > 0) append("\nВ среднем ${Fmt.duration(total / active)} $unit с работой")
+            if (mode == Mode.DAYS) {
+                // За N дней: сумма · среднее на рабочий день · среднее на календарный день
+                for (n in intArrayOf(7, 30)) {
+                    var sum = 0L
+                    var worked = 0
+                    for (i in 0 until n) {
+                        val ms = work[today.minusDays(i.toLong())]
+                            ?.filterKeys { inFilter(it) }?.values?.sum() ?: 0L
+                        sum += ms
+                        if (ms > 0L) worked++
+                    }
+                    append("\nЗа $n дней: ${Fmt.duration(sum)}")
+                    if (worked > 0) {
+                        append(" · в среднем ${Fmt.duration(sum / worked)} в рабочий день")
+                        append(" · ${Fmt.duration(sum / n)} в день")
+                    }
+                }
+            } else {
+                append("\nЗа $span: ${Fmt.duration(total)} · гхатик: $pomoCount")
+                append("\nВ среднем ${Fmt.duration(total / list.size)} $unit")
+            }
         }
 
         // по проектам за видимый промежуток
