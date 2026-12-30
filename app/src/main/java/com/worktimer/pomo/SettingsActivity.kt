@@ -78,6 +78,22 @@ class SettingsActivity : AppCompatActivity() {
         autoBreak.isChecked = Config.autoBreak(this)
         autoWork.isChecked = Config.autoWork(this)
         keepScreen.isChecked = Config.keepScreen(this)
+
+        val screenGroup = findViewById<com.google.android.material.button.MaterialButtonToggleGroup>(R.id.screenTypeGroup)
+        screenGroup.check(if (Config.amoled(this)) R.id.screenAmoled else R.id.screenLcd)
+        val focusDim = findViewById<CompoundButton>(R.id.focusDimSwitch)
+        val brightLabel = findViewById<TextView>(R.id.focusBrightnessLabel)
+        val brightSlider = findViewById<com.google.android.material.slider.Slider>(R.id.focusBrightnessSlider)
+        focusDim.isChecked = Config.focusDim(this)
+        brightSlider.value = Config.focusBrightness(this).toFloat()
+        fun showBright() {
+            brightLabel.text = "Яркость в «фокусе»: ${brightSlider.value.toInt()}%"
+            brightSlider.isEnabled = focusDim.isChecked
+            brightLabel.alpha = if (focusDim.isChecked) 0.75f else 0.35f
+        }
+        showBright()
+        brightSlider.addOnChangeListener { _, _, _ -> showBright() }
+        focusDim.setOnCheckedChangeListener { _, _ -> showBright() }
         alarmVolume.isChecked = Config.alarmVolume(this)
         softBefore.isChecked = Config.softBeforeWork(this)
         softOvertime.isChecked = Config.softOvertime(this)
@@ -120,6 +136,12 @@ class SettingsActivity : AppCompatActivity() {
                     ?.let { (it * 60).toInt().coerceIn(0, 24 * 60) } ?: Config.dailyGoalMin(this),
                 bigGoalHours = bigGoal.text.toString().trim().toIntOrNull()?.coerceIn(0, 100_000)
                     ?: Config.bigGoalHours(this),
+            )
+            Config.saveScreen(
+                this,
+                amoled = screenGroup.checkedButtonId == R.id.screenAmoled,
+                focusDim = focusDim.isChecked,
+                focusBrightness = brightSlider.value.toInt(),
             )
             Toast.makeText(this, "Сохранено", Toast.LENGTH_SHORT).show()
             finish()

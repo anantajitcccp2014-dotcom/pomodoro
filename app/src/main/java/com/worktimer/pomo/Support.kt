@@ -31,6 +31,20 @@ object Config {
     fun autoBreak(c: Context) = p(c).getBoolean("autoBreak2", false)
     fun autoWork(c: Context) = p(c).getBoolean("autoWork", false)
     fun keepScreen(c: Context) = p(c).getBoolean("keepScreen", true)
+    /** Тип экрана: AMOLED — свечение сверху, чёрный «фокус», сдвиг от выгорания. Иначе — LCD. */
+    fun amoled(c: Context) = p(c).getBoolean("amoled", false)
+    /** Приглушать яркость в режиме «фокус». */
+    fun focusDim(c: Context) = p(c).getBoolean("focusDim", true)
+    /** Яркость в режиме «фокус», 5..100 %. */
+    fun focusBrightness(c: Context) = p(c).getInt("focusBrightness", 20).coerceIn(5, 100)
+
+    fun saveScreen(c: Context, amoled: Boolean, focusDim: Boolean, focusBrightness: Int) {
+        p(c).edit()
+            .putBoolean("amoled", amoled)
+            .putBoolean("focusDim", focusDim)
+            .putInt("focusBrightness", focusBrightness)
+            .apply()
+    }
     fun alarmVolume(c: Context) = p(c).getBoolean("alarmVolume", true)
     /** Тихий восходящий перелив за минуту до конца перерыва. */
     fun softBeforeWork(c: Context) = p(c).getBoolean("softBeforeWork", true)

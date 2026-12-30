@@ -14,4 +14,8 @@
     <color name="bg_paused">#14181A</color>
     <color name="bg_paused_top">#3A4247</color>
     <color name="focus_bg">#000000</color>
+    <!-- обычный экран (LCD): цвет фазы на весь экран -->
+    <color name="lcd_work">#13435F</color>
+    <color name="lcd_rest">#124D45</color>
+    <color name="lcd_paused">#2D3438</color>
 </resources>

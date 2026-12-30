@@ -62,6 +62,9 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
     private var bgColor = 0        // нижний цвет фона
     private var bgTop = 0          // верхний цвет фона (свечение фазы)
     private var bgTarget = 0
+    private var amoled = false
+    private var lastShift = 0L
+    private lateinit var focusContent: View
     private val bgDrawable = android.graphics.drawable.GradientDrawable(
         android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0, 0)
     )
@@ -108,12 +111,13 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         focusBowl = findViewById(R.id.focusBowl)
         focusTimer = findViewById(R.id.focusTimer)
         focusCycle = findViewById(R.id.focusCycle)
+        focusContent = findViewById(R.id.focusContent)
 
         bgColor = ContextCompat.getColor(this, R.color.bg_idle)
         bgTop = bgColor
         bgTarget = R.color.bg_idle
         root.background = bgDrawable
-        focusOverlay.setBackgroundColor(ContextCompat.getColor(this, R.color.focus_bg))
+        amoled = Config.amoled(this)
         applyBg(bgTop, bgColor)
         timerText.setOnClickListener { setFocus(true) }
         bowl.setOnClickListener { setFocus(true) }
@@ -156,6 +160,8 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         super.onResume()
         Engine.restore(this)
         idlePhrase = Phrases.start()
+        if (Config.amoled(this) != amoled) bgTarget = 0 // тип экрана сменили — перекрасить
+        if (focusMode) applyFocusBrightness(true)
         refreshData()
         Engine.prefs(this).registerOnSharedPreferenceChangeListener(this)
         handler.post(ticker)
@@ -287,6 +293,7 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
             focusCycle.text = cycleText.text
             focusCycle.setTextColor(color)
             focusBowl.setState(progress, bowlColor, flowing, s.overtime)
+            shiftAgainstBurnIn(now)
         }
     }
 
@@ -294,16 +301,29 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
     private fun animateBg(res: Int) {
         if (res == bgTarget) return
         bgTarget = res
-        val topRes = when (res) {
-            R.color.bg_work -> R.color.bg_work_top
-            R.color.bg_rest -> R.color.bg_rest_top
-            R.color.bg_paused -> R.color.bg_paused_top
-            else -> R.color.bg_idle
+        amoled = Config.amoled(this)
+        val (topRes, bottomRes) = if (amoled) {
+            // AMOLED: свечение сверху, низ почти чёрный
+            when (res) {
+                R.color.bg_work -> R.color.bg_work_top to R.color.bg_work
+                R.color.bg_rest -> R.color.bg_rest_top to R.color.bg_rest
+                R.color.bg_paused -> R.color.bg_paused_top to R.color.bg_paused
+                else -> R.color.bg_idle to R.color.bg_idle
+            }
+        } else {
+            // обычный экран: цвет фазы на весь экран
+            val c = when (res) {
+                R.color.bg_work -> R.color.lcd_work
+                R.color.bg_rest -> R.color.lcd_rest
+                R.color.bg_paused -> R.color.lcd_paused
+                else -> R.color.bg_idle
+            }
+            c to c
         }
         val fromTop = bgTop
         val fromBottom = bgColor
         val toTop = ContextCompat.getColor(this, topRes)
-        val toBottom = ContextCompat.getColor(this, res)
+        val toBottom = ContextCompat.getColor(this, bottomRes)
         val ev = ArgbEvaluator()
         bgAnim?.cancel()
         bgAnim = ValueAnimator.ofFloat(0f, 1f).apply {
@@ -322,6 +342,10 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         // свечение сверху, к середине экрана почти уходит в тёмный низ
         val mid = ArgbEvaluator().evaluate(0.75f, top, bottom) as Int
         bgDrawable.colors = intArrayOf(top, mid, bottom)
+        // в «фокусе»: на AMOLED — чёрный фон, на обычном экране — цвет фазы
+        focusOverlay.setBackgroundColor(
+            if (amoled) ContextCompat.getColor(this, R.color.focus_bg) else bottom
+        )
         @Suppress("DEPRECATION")
         window.statusBarColor = top
         @Suppress("DEPRECATION")
@@ -339,12 +363,34 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
             focusOverlay.animate().alpha(1f).setDuration(250).start()
             ctrl.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             ctrl.hide(WindowInsetsCompat.Type.systemBars())
+            lastShift = System.currentTimeMillis()
         } else {
             focusOverlay.animate().alpha(0f).setDuration(200)
                 .withEndAction { focusOverlay.visibility = View.GONE }.start()
             ctrl.show(WindowInsetsCompat.Type.systemBars())
+            focusContent.animate().translationX(0f).translationY(0f).setDuration(200).start()
         }
+        applyFocusBrightness(on)
         render()
+    }
+
+    /** Яркость окна: в «фокусе» — заданная в настройках, иначе — как в системе. */
+    private fun applyFocusBrightness(on: Boolean) {
+        val lp = window.attributes
+        lp.screenBrightness = if (on && Config.focusDim(this)) Config.focusBrightness(this) / 100f
+        else android.view.WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE
+        window.attributes = lp
+    }
+
+    /** AMOLED: раз в минуту чуть сдвигаем картинку «фокуса», чтобы экран не выгорал. */
+    private fun shiftAgainstBurnIn(now: Long) {
+        if (!focusMode || !amoled || now - lastShift < 60_000L) return
+        lastShift = now
+        val r = 8f * resources.displayMetrics.density
+        focusContent.animate()
+            .translationX((Math.random().toFloat() * 2 - 1) * r)
+            .translationY((Math.random().toFloat() * 2 - 1) * r)
+            .setDuration(1500).start()
     }
 
     private fun renderProject() {
