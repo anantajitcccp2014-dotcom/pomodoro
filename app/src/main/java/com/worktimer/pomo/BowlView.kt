@@ -3,9 +3,11 @@ package com.worktimer.pomo
 import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
+import android.graphics.Shader
 import android.util.AttributeSet
 import android.view.View
 import kotlin.math.PI
@@ -32,11 +34,13 @@ class BowlView @JvmOverloads constructor(
     private var phase = 0f
     private var lastFrame = 0L
 
-    private val outline = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val brass = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeCap = Paint.Cap.ROUND
     }
-    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val brassFill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private var shaderFor = -1f
     private val bowlPath = Path()
     private val wave = Path()
     private val oval = RectF()
@@ -89,9 +93,18 @@ class BowlView @JvmOverloads constructor(
         bowlPath.arcTo(oval, 0f, 180f, true)
         bowlPath.close()
 
-        // слабая подсветка пустой чаши
-        fill.color = withAlpha(color, 0.08f)
-        canvas.drawPath(bowlPath, fill)
+        // латунный блеск: тень — блик — тень слева направо
+        if (shaderFor != rx * 10000 + h) {
+            shaderFor = rx * 10000 + h
+            val cols = intArrayOf(BRASS_DARK, BRASS_MID, BRASS_LIGHT, BRASS_MID, BRASS_DARK)
+            val pos = floatArrayOf(0f, 0.22f, 0.42f, 0.7f, 1f)
+            brass.shader = LinearGradient(cx - rx, 0f, cx + rx, 0f, cols, pos, Shader.TileMode.CLAMP)
+            brassFill.shader = LinearGradient(cx - rx, 0f, cx + rx, 0f, cols, pos, Shader.TileMode.CLAMP)
+            brassFill.alpha = 34
+        }
+
+        // внутренность чаши — тусклая латунь
+        canvas.drawPath(bowlPath, brassFill)
 
         // вода
         val t = heightForVolume(shown)
@@ -108,12 +121,11 @@ class BowlView @JvmOverloads constructor(
             canvas.restore()
         }
 
-        // контур и край
-        outline.color = color
-        outline.strokeWidth = stroke
-        canvas.drawPath(bowlPath, outline)
-        outline.strokeWidth = stroke * 1.6f
-        canvas.drawLine(cx - rx - 6f * dp, top, cx + rx + 6f * dp, top, outline)
+        // латунный контур и край
+        brass.strokeWidth = stroke * 1.3f
+        canvas.drawPath(bowlPath, brass)
+        brass.strokeWidth = stroke * 2.2f
+        canvas.drawLine(cx - rx - 7f * dp, top, cx + rx + 7f * dp, top, brass)
 
         if (abs(target - shown) > 0.001f || flowing || pulse) postInvalidateOnAnimation()
         else lastFrame = 0L
@@ -137,6 +149,12 @@ class BowlView @JvmOverloads constructor(
         wave.close()
         fill.color = col
         c.drawPath(wave, fill)
+    }
+
+    companion object {
+        private val BRASS_DARK = Color.parseColor("#7A5A26")
+        private val BRASS_MID = Color.parseColor("#B8914A")
+        private val BRASS_LIGHT = Color.parseColor("#F1D58C")
     }
 
     private fun withAlpha(c: Int, a: Float): Int =

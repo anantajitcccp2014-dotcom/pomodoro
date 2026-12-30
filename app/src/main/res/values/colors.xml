@@ -7,9 +7,13 @@
     <color name="chart_text">#5A666C</color>
     <color name="chart_grid">#DCE6EB</color>
     <color name="icon_bg">#E3F4F8</color>
-    <!-- фон экрана по фазам -->
+    <!-- фон экрана по фазам: низ и верхнее свечение -->
     <color name="bg_idle">#F4FAFC</color>
-    <color name="bg_work">#D9EFF8</color>
-    <color name="bg_rest">#D6F2EE</color>
-    <color name="bg_paused">#E9EDEF</color>
+    <color name="bg_work">#EEF7FB</color>
+    <color name="bg_work_top">#B9E2F4</color>
+    <color name="bg_rest">#EDF8F6</color>
+    <color name="bg_rest_top">#B5E9E1</color>
+    <color name="bg_paused">#F1F3F4</color>
+    <color name="bg_paused_top">#D7DDE0</color>
+    <color name="focus_bg">#F4FAFC</color>
 </resources>

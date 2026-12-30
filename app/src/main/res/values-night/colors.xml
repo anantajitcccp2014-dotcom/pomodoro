@@ -5,9 +5,13 @@
     <color name="on_phase">#00303D</color>
     <color name="chart_text">#A9B4B9</color>
     <color name="chart_grid">#30393D</color>
-    <!-- фон экрана по фазам -->
+    <!-- фон экрана по фазам: низ и верхнее свечение -->
     <color name="bg_idle">#0F1416</color>
-    <color name="bg_work">#0B2633</color>
-    <color name="bg_rest">#0A2B29</color>
-    <color name="bg_paused">#22272A</color>
+    <color name="bg_work">#0A1A23</color>
+    <color name="bg_work_top">#1C5878</color>
+    <color name="bg_rest">#091C1A</color>
+    <color name="bg_rest_top">#1A665C</color>
+    <color name="bg_paused">#14181A</color>
+    <color name="bg_paused_top">#3A4247</color>
+    <color name="focus_bg">#000000</color>
 </resources>

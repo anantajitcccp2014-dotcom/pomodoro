@@ -59,8 +59,12 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
     private lateinit var focusCycle: TextView
 
     private var focusMode = false
-    private var bgColor = 0
+    private var bgColor = 0        // нижний цвет фона
+    private var bgTop = 0          // верхний цвет фона (свечение фазы)
     private var bgTarget = 0
+    private val bgDrawable = android.graphics.drawable.GradientDrawable(
+        android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(0, 0)
+    )
     private var bgAnim: ValueAnimator? = null
     private lateinit var backCallback: OnBackPressedCallback
 
@@ -106,8 +110,11 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         focusCycle = findViewById(R.id.focusCycle)
 
         bgColor = ContextCompat.getColor(this, R.color.bg_idle)
-        bgTarget = bgColor
-        applyBg(bgColor)
+        bgTop = bgColor
+        bgTarget = R.color.bg_idle
+        root.background = bgDrawable
+        focusOverlay.setBackgroundColor(ContextCompat.getColor(this, R.color.focus_bg))
+        applyBg(bgTop, bgColor)
         timerText.setOnClickListener { setFocus(true) }
         bowl.setOnClickListener { setFocus(true) }
         focusOverlay.setOnClickListener { setFocus(false) }
@@ -256,7 +263,7 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
             s.phase.isBreak -> R.color.bg_rest
             else -> R.color.bg_work
         }
-        animateBg(ContextCompat.getColor(this, bgRes))
+        animateBg(bgRes)
 
         val progress = when {
             s.phase == Phase.IDLE -> 0f
@@ -283,25 +290,42 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         }
     }
 
-    private fun animateBg(to: Int) {
-        if (to == bgTarget) return
-        bgTarget = to
+    /** Фон: сверху свечение цвета фазы, книзу уходит в тёмный (на OLED тёмное почти не тратит заряд). */
+    private fun animateBg(res: Int) {
+        if (res == bgTarget) return
+        bgTarget = res
+        val topRes = when (res) {
+            R.color.bg_work -> R.color.bg_work_top
+            R.color.bg_rest -> R.color.bg_rest_top
+            R.color.bg_paused -> R.color.bg_paused_top
+            else -> R.color.bg_idle
+        }
+        val fromTop = bgTop
+        val fromBottom = bgColor
+        val toTop = ContextCompat.getColor(this, topRes)
+        val toBottom = ContextCompat.getColor(this, res)
+        val ev = ArgbEvaluator()
         bgAnim?.cancel()
-        bgAnim = ValueAnimator.ofObject(ArgbEvaluator(), bgColor, to).apply {
-            duration = 600
-            addUpdateListener { applyBg(it.animatedValue as Int) }
+        bgAnim = ValueAnimator.ofFloat(0f, 1f).apply {
+            duration = 700
+            addUpdateListener {
+                val f = it.animatedFraction
+                applyBg(ev.evaluate(f, fromTop, toTop) as Int, ev.evaluate(f, fromBottom, toBottom) as Int)
+            }
             start()
         }
     }
 
-    private fun applyBg(c: Int) {
-        bgColor = c
-        root.setBackgroundColor(c)
-        focusOverlay.setBackgroundColor(c)
+    private fun applyBg(top: Int, bottom: Int) {
+        bgTop = top
+        bgColor = bottom
+        // свечение сверху, к середине экрана почти уходит в тёмный низ
+        val mid = ArgbEvaluator().evaluate(0.75f, top, bottom) as Int
+        bgDrawable.colors = intArrayOf(top, mid, bottom)
         @Suppress("DEPRECATION")
-        window.statusBarColor = c
+        window.statusBarColor = top
         @Suppress("DEPRECATION")
-        window.navigationBarColor = c
+        window.navigationBarColor = bottom
     }
 
     private fun setFocus(on: Boolean) {
