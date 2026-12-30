@@ -79,6 +79,45 @@ class SettingsActivity : AppCompatActivity() {
         autoWork.isChecked = Config.autoWork(this)
         keepScreen.isChecked = Config.keepScreen(this)
 
+        // ----- танпура -----
+        val tanpuraSwitch = findViewById<CompoundButton>(R.id.tanpuraSwitch)
+        val tonicButton = findViewById<MaterialButton>(R.id.tanpuraTonicButton)
+        val firstGroup = findViewById<com.google.android.material.button.MaterialButtonToggleGroup>(R.id.tanpuraFirstGroup)
+        val tVolLabel = findViewById<TextView>(R.id.tanpuraVolumeLabel)
+        val tVol = findViewById<com.google.android.material.slider.Slider>(R.id.tanpuraVolumeSlider)
+        var tonic = Config.tanpuraTonic(this)
+        tanpuraSwitch.isChecked = Config.tanpura(this)
+        firstGroup.check(when (Config.tanpuraFirst(this)) {
+            "ma" -> R.id.tanpuraMa
+            "ni" -> R.id.tanpuraNi
+            else -> R.id.tanpuraPa
+        })
+        tVol.value = Config.tanpuraVolume(this).toFloat()
+        fun firstKey() = when (firstGroup.checkedButtonId) {
+            R.id.tanpuraMa -> "ma"
+            R.id.tanpuraNi -> "ni"
+            else -> "pa"
+        }
+        fun showTanpura() {
+            tonicButton.text = Drone.NOTES[tonic] + "  ▾"
+            tVolLabel.text = "Громкость танпуры: ${tVol.value.toInt()}%"
+        }
+        showTanpura()
+        tVol.addOnChangeListener { _, _, _ -> showTanpura() }
+        tonicButton.setOnClickListener {
+            MaterialAlertDialogBuilder(this)
+                .setTitle("Са (тоника)")
+                .setSingleChoiceItems(Drone.NOTES.toTypedArray(), tonic) { d, which ->
+                    tonic = which
+                    showTanpura()
+                    d.dismiss()
+                }
+                .show()
+        }
+        findViewById<MaterialButton>(R.id.tanpuraPreview).setOnClickListener {
+            Drone.preview(this, tonic, firstKey(), tVol.value.toInt())
+        }
+
         val screenGroup = findViewById<com.google.android.material.button.MaterialButtonToggleGroup>(R.id.screenTypeGroup)
         screenGroup.check(if (Config.amoled(this)) R.id.screenAmoled else R.id.screenLcd)
         val focusDim = findViewById<CompoundButton>(R.id.focusDimSwitch)
@@ -143,6 +182,7 @@ class SettingsActivity : AppCompatActivity() {
                 focusDim = focusDim.isChecked,
                 focusBrightness = brightSlider.value.toInt(),
             )
+            Config.saveTanpura(this, tanpuraSwitch.isChecked, tonic, firstKey(), tVol.value.toInt())
             Toast.makeText(this, "Сохранено", Toast.LENGTH_SHORT).show()
             finish()
         }
@@ -168,6 +208,7 @@ class SettingsActivity : AppCompatActivity() {
     override fun onStop() {
         super.onStop()
         Sound.stop()
+        Drone.stopPreview()
     }
 
     private fun renderSounds() {

@@ -200,6 +200,7 @@ object Engine {
         val s = load(ctx)
         if (!s.running || s.phase == Phase.IDLE) {
             Notif.updateOngoing(ctx, s)
+        Drone.update(ctx, s)
             return
         }
         val due = if (s.overtime) s.endAt + OVERTIME_CAP_MS else s.endAt
@@ -272,6 +273,7 @@ object Engine {
         if (soft != null && soft > System.currentTimeMillis()) Alarms.scheduleSoft(ctx, soft)
         else Alarms.cancelSoft(ctx)
         Notif.updateOngoing(ctx, s)
+        Drone.update(ctx, s)
     }
 
     // ---------- тихие переливы ----------

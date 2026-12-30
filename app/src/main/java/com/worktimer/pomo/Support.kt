@@ -38,6 +38,23 @@ object Config {
     /** Яркость в режиме «фокус», 5..100 %. */
     fun focusBrightness(c: Context) = p(c).getInt("focusBrightness", 20).coerceIn(5, 100)
 
+    /** Танпура во время работы. */
+    fun tanpura(c: Context) = p(c).getBoolean("tanpura", false)
+    /** Тоника Са: 0 = C … 11 = B. */
+    fun tanpuraTonic(c: Context) = p(c).getInt("tanpuraTonic", 1).coerceIn(0, 11)
+    /** Первая струна: "pa", "ma" или "ni". */
+    fun tanpuraFirst(c: Context) = p(c).getString("tanpuraFirst", "pa") ?: "pa"
+    fun tanpuraVolume(c: Context) = p(c).getInt("tanpuraVolume", 50).coerceIn(5, 100)
+
+    fun saveTanpura(c: Context, on: Boolean, tonic: Int, first: String, volume: Int) {
+        p(c).edit()
+            .putBoolean("tanpura", on)
+            .putInt("tanpuraTonic", tonic)
+            .putString("tanpuraFirst", first)
+            .putInt("tanpuraVolume", volume)
+            .apply()
+    }
+
     fun saveScreen(c: Context, amoled: Boolean, focusDim: Boolean, focusBrightness: Int) {
         p(c).edit()
             .putBoolean("amoled", amoled)
