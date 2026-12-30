@@ -41,14 +41,29 @@ class BowlView @JvmOverloads constructor(
     }
     private val brassFill = Paint(Paint.ANTI_ALIAS_FLAG)
     private var shaderFor = -1f
+    private var glass = false
+    private val glassPath = Path()
+    private val sandPath = Path()
+    private val brassSolid = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val glassLine = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
+    private val stream = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeCap = Paint.Cap.ROUND
+    }
+    private var glassShaderFor = -1f
     private val bowlPath = Path()
     private val wave = Path()
     private val oval = RectF()
 
-    fun setState(progress: Float, color: Int, flowing: Boolean, pulse: Boolean) {
+    /** hourglass = true — песочные часы (перерыв) вместо чаши. */
+    fun setState(progress: Float, color: Int, flowing: Boolean, pulse: Boolean, hourglass: Boolean = false) {
         val p = progress.coerceIn(0f, 1f)
         val changed = abs(p - target) > 0.0005f || color != this.color ||
-            flowing != this.flowing || pulse != this.pulse
+            flowing != this.flowing || pulse != this.pulse || hourglass != glass
+        if (hourglass != glass) {
+            glass = hourglass
+            shown = p   // при смене вида не «переливаем» уровень
+        }
         target = p
         this.color = color
         this.flowing = flowing
@@ -82,6 +97,12 @@ class BowlView @JvmOverloads constructor(
 
         val w = width.toFloat()
         val h = height.toFloat()
+        if (glass) {
+            drawHourglass(canvas, w, h)
+            if (abs(target - shown) > 0.001f || flowing || pulse) postInvalidateOnAnimation()
+            else lastFrame = 0L
+            return
+        }
         val stroke = 3f * dp
         val bh = h * 0.80f                                  // глубина чаши
         val rx = min(w / 2f - 10f * dp, bh * 1.35f)          // полуширина
@@ -103,6 +124,7 @@ class BowlView @JvmOverloads constructor(
             brassFill.alpha = 34
         }
 
+        glassShaderFor = -1f // у песочных часов свой градиент
         // внутренность чаши — тусклая латунь
         canvas.drawPath(bowlPath, brassFill)
 
@@ -129,6 +151,101 @@ class BowlView @JvmOverloads constructor(
 
         if (abs(target - shown) > 0.001f || flowing || pulse) postInvalidateOnAnimation()
         else lastFrame = 0L
+    }
+
+    /** Песочные часы в латунной оправе: песок сверху убывает, внизу растёт горка. */
+    private fun drawHourglass(c: Canvas, w: Float, h: Float) {
+        val cx = w / 2f
+        val y0 = h * 0.03f
+        val y1 = h * 0.97f
+        val plate = 5f * dp
+        val gTop = y0 + plate + 2f * dp
+        val gBot = y1 - plate - 2f * dp
+        val ym = (gTop + gBot) / 2f
+        val gh = (gBot - gTop) / 2f
+        val bw = min(gh * 0.72f, w / 2f - 22f * dp)
+        val neck = 2.5f * dp
+        val frameW = bw + 12f * dp
+
+        // латунь для оправы
+        val key = frameW * 10000 + h
+        if (glassShaderFor != key) {
+            glassShaderFor = key
+            val cols = intArrayOf(BRASS_DARK, BRASS_MID, BRASS_LIGHT, BRASS_MID, BRASS_DARK)
+            val pos = floatArrayOf(0f, 0.22f, 0.42f, 0.7f, 1f)
+            val sh = LinearGradient(cx - frameW, 0f, cx + frameW, 0f, cols, pos, Shader.TileMode.CLAMP)
+            brassSolid.shader = sh
+            brass.shader = LinearGradient(cx - frameW, 0f, cx + frameW, 0f, cols, pos, Shader.TileMode.CLAMP)
+        }
+
+        // колба
+        glassPath.reset()
+        glassPath.moveTo(cx - bw, gTop)
+        glassPath.cubicTo(cx - bw, gTop + gh * 0.55f, cx - neck, ym - gh * 0.28f, cx - neck, ym)
+        glassPath.cubicTo(cx - neck, ym + gh * 0.28f, cx - bw, gBot - gh * 0.55f, cx - bw, gBot)
+        glassPath.lineTo(cx + bw, gBot)
+        glassPath.cubicTo(cx + bw, gBot - gh * 0.55f, cx + neck, ym + gh * 0.28f, cx + neck, ym)
+        glassPath.cubicTo(cx + neck, ym - gh * 0.28f, cx + bw, gTop + gh * 0.55f, cx + bw, gTop)
+        glassPath.close()
+
+        val sandAlpha = if (pulse) 0.72f + 0.18f * sin(phase * 1.4f) else 0.85f
+        fill.color = withAlpha(color, sandAlpha)
+
+        // песок сверху: площадь у горлышка растёт как квадрат высоты
+        val r = 1f - shown
+        c.save()
+        c.clipPath(glassPath)
+        if (r > 0.001f) {
+            val yTop = gh * kotlin.math.sqrt(r)
+            c.drawRect(cx - bw, ym - yTop, cx + bw, ym, fill)
+        }
+        // горка внизу
+        val p = shown
+        var pileTop = gBot
+        if (p > 0.001f) {
+            val y = gh * (1f - kotlin.math.sqrt(1f - p))
+            val peak = min(7f * dp, y * 0.45f + 1f * dp)
+            pileTop = gBot - y - peak
+            sandPath.reset()
+            sandPath.moveTo(cx - bw - 2f, gBot + 2f)
+            sandPath.lineTo(cx - bw - 2f, gBot - y * 0.85f)
+            sandPath.quadTo(cx - bw * 0.35f, gBot - y - peak * 0.2f, cx, pileTop)
+            sandPath.quadTo(cx + bw * 0.35f, gBot - y - peak * 0.2f, cx + bw + 2f, gBot - y * 0.85f)
+            sandPath.lineTo(cx + bw + 2f, gBot + 2f)
+            sandPath.close()
+            c.drawPath(sandPath, fill)
+        }
+        c.restore()
+
+        // струйка песка
+        if (flowing && r > 0.001f) {
+            stream.color = withAlpha(color, 0.9f)
+            stream.strokeWidth = 1.4f * dp
+            c.drawLine(cx, ym, cx, pileTop, stream)
+            stream.strokeWidth = 2.2f * dp
+            val len = pileTop - ym
+            if (len > 4f * dp) {
+                for (i in 0 until 3) {
+                    val yy = ym + ((phase * 40f * dp + i * len / 3f) % len)
+                    c.drawPoint(cx, yy, stream)
+                }
+            }
+        }
+
+        // стекло
+        glassLine.color = withAlpha(color, 0.5f)
+        glassLine.strokeWidth = 1.5f * dp
+        c.drawPath(glassPath, glassLine)
+
+        // латунная оправа: верх, низ и две стойки
+        oval.set(cx - frameW, y0, cx + frameW, y0 + plate)
+        c.drawRoundRect(oval, 2f * dp, 2f * dp, brassSolid)
+        oval.set(cx - frameW, y1 - plate, cx + frameW, y1)
+        c.drawRoundRect(oval, 2f * dp, 2f * dp, brassSolid)
+        brass.strokeWidth = 2.6f * dp
+        c.drawLine(cx - frameW + 4f * dp, y0 + plate, cx - frameW + 4f * dp, y1 - plate, brass)
+        c.drawLine(cx + frameW - 4f * dp, y0 + plate, cx + frameW - 4f * dp, y1 - plate, brass)
+        shaderFor = -1f // у чаши свой градиент — пересчитать при возврате
     }
 
     private fun drawWave(

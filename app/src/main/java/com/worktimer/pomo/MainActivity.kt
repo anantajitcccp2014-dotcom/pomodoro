@@ -282,7 +282,9 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         val bowlColor = if (s.phase != Phase.IDLE && !s.running)
             ContextCompat.getColor(this, R.color.chart_text) else color
         val flowing = s.running && !s.overtime
-        bowl.setState(progress, bowlColor, flowing, s.overtime)
+        // на перерыве (и в ожидании перерыва) — песочные часы, в работе — чаша
+        val hourglass = s.phase.isBreak || (s.phase == Phase.IDLE && s.nextPhase.isBreak)
+        bowl.setState(progress, bowlColor, flowing, s.overtime, hourglass)
 
         if (focusMode) {
             focusPhase.text = phaseText.text
@@ -292,7 +294,7 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
             focusTimer.alpha = timerText.alpha
             focusCycle.text = cycleText.text
             focusCycle.setTextColor(color)
-            focusBowl.setState(progress, bowlColor, flowing, s.overtime)
+            focusBowl.setState(progress, bowlColor, flowing, s.overtime, hourglass)
             shiftAgainstBurnIn(now)
         }
     }
