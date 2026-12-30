@@ -23,6 +23,22 @@ class SettingsActivity : AppCompatActivity() {
 
     private lateinit var alarmVolume: CompoundButton
 
+    private var bgSource = Drone.BOWL
+    private var bgSourceName: String? = null
+    private var renderBg: () -> Unit = {}
+
+    private val bgFilePicker =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+            if (uri == null) return@registerForActivityResult
+            runCatching {
+                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            }
+            Drone.stopPreview()
+            bgSource = uri.toString()
+            bgSourceName = displayName(uri) ?: "Свой файл"
+            renderBg()
+        }
+
     private val ringtonePicker =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
             if (r.resultCode != RESULT_OK) return@registerForActivityResult
@@ -79,43 +95,39 @@ class SettingsActivity : AppCompatActivity() {
         autoWork.isChecked = Config.autoWork(this)
         keepScreen.isChecked = Config.keepScreen(this)
 
-        // ----- танпура -----
-        val tanpuraSwitch = findViewById<CompoundButton>(R.id.tanpuraSwitch)
-        val tonicButton = findViewById<MaterialButton>(R.id.tanpuraTonicButton)
-        val firstGroup = findViewById<com.google.android.material.button.MaterialButtonToggleGroup>(R.id.tanpuraFirstGroup)
-        val tVolLabel = findViewById<TextView>(R.id.tanpuraVolumeLabel)
-        val tVol = findViewById<com.google.android.material.slider.Slider>(R.id.tanpuraVolumeSlider)
-        var tonic = Config.tanpuraTonic(this)
-        tanpuraSwitch.isChecked = Config.tanpura(this)
-        firstGroup.check(when (Config.tanpuraFirst(this)) {
-            "ma" -> R.id.tanpuraMa
-            "ni" -> R.id.tanpuraNi
-            else -> R.id.tanpuraPa
-        })
-        tVol.value = Config.tanpuraVolume(this).toFloat()
-        fun firstKey() = when (firstGroup.checkedButtonId) {
-            R.id.tanpuraMa -> "ma"
-            R.id.tanpuraNi -> "ni"
-            else -> "pa"
+        // ----- фон во время работы -----
+        val bgSwitch = findViewById<CompoundButton>(R.id.bgSwitch)
+        val bgNameView = findViewById<TextView>(R.id.bgName)
+        val bgVolLabel = findViewById<TextView>(R.id.bgVolumeLabel)
+        val bgVol = findViewById<com.google.android.material.slider.Slider>(R.id.bgVolumeSlider)
+        bgSource = Config.bgSource(this)
+        bgSourceName = if (bgSource == Drone.BOWL) null else Config.bgName(this)
+        bgSwitch.isChecked = Config.bgSound(this)
+        bgVol.value = Config.bgVolume(this).toFloat()
+        fun showBg() {
+            bgNameView.text = if (bgSource == Drone.BOWL) "Поющая чаша (ровный звук)" else (bgSourceName ?: "Свой файл")
+            bgVolLabel.text = "Громкость фона: ${bgVol.value.toInt()}%"
         }
-        fun showTanpura() {
-            tonicButton.text = Drone.NOTES[tonic] + "  ▾"
-            tVolLabel.text = "Громкость танпуры: ${tVol.value.toInt()}%"
-        }
-        showTanpura()
-        tVol.addOnChangeListener { _, _, _ -> showTanpura() }
-        tonicButton.setOnClickListener {
+        showBg()
+        renderBg = { showBg() }
+        bgVol.addOnChangeListener { _, _, _ -> showBg() }
+        findViewById<MaterialButton>(R.id.bgChange).setOnClickListener {
             MaterialAlertDialogBuilder(this)
-                .setTitle("Са (тоника)")
-                .setSingleChoiceItems(Drone.NOTES.toTypedArray(), tonic) { d, which ->
-                    tonic = which
-                    showTanpura()
-                    d.dismiss()
+                .setTitle("Фон во время работы")
+                .setItems(arrayOf("Поющая чаша (ровный звук)", "Выбрать аудиофайл…")) { _, which ->
+                    if (which == 0) {
+                        Drone.stopPreview()
+                        bgSource = Drone.BOWL
+                        bgSourceName = null
+                        showBg()
+                    } else runCatching { bgFilePicker.launch(arrayOf("audio/*")) }
                 }
                 .show()
         }
-        findViewById<MaterialButton>(R.id.tanpuraPreview).setOnClickListener {
-            Drone.preview(this, tonic, firstKey(), tVol.value.toInt())
+        findViewById<MaterialButton>(R.id.bgPreview).setOnClickListener {
+            if (!Drone.preview(this, bgSource, bgVol.value.toInt())) {
+                Toast.makeText(this, "Не удалось открыть этот файл", Toast.LENGTH_SHORT).show()
+            }
         }
 
         val screenGroup = findViewById<com.google.android.material.button.MaterialButtonToggleGroup>(R.id.screenTypeGroup)
@@ -182,7 +194,7 @@ class SettingsActivity : AppCompatActivity() {
                 focusDim = focusDim.isChecked,
                 focusBrightness = brightSlider.value.toInt(),
             )
-            Config.saveTanpura(this, tanpuraSwitch.isChecked, tonic, firstKey(), tVol.value.toInt())
+            Config.saveBg(this, bgSwitch.isChecked, bgSource, bgSourceName, bgVol.value.toInt())
             Toast.makeText(this, "Сохранено", Toast.LENGTH_SHORT).show()
             finish()
         }

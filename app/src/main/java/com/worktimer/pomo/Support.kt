@@ -38,20 +38,21 @@ object Config {
     /** Яркость в режиме «фокус», 5..100 %. */
     fun focusBrightness(c: Context) = p(c).getInt("focusBrightness", 20).coerceIn(5, 100)
 
-    /** Танпура во время работы. */
-    fun tanpura(c: Context) = p(c).getBoolean("tanpura", false)
-    /** Тоника Са: 0 = C … 11 = B. */
-    fun tanpuraTonic(c: Context) = p(c).getInt("tanpuraTonic", 1).coerceIn(0, 11)
-    /** Первая струна: "pa", "ma" или "ni". */
-    fun tanpuraFirst(c: Context) = p(c).getString("tanpuraFirst", "pa") ?: "pa"
-    fun tanpuraVolume(c: Context) = p(c).getInt("tanpuraVolume", 50).coerceIn(5, 100)
+    /** Фоновый звук во время работы. */
+    fun bgSound(c: Context) = p(c).getBoolean("bgSound", false)
+    /** Источник: Drone.BOWL или адрес выбранного файла. */
+    fun bgSource(c: Context) = p(c).getString("bgSource", Drone.BOWL) ?: Drone.BOWL
+    fun bgName(c: Context): String =
+        if (bgSource(c) == Drone.BOWL) "Поющая чаша (ровный звук)"
+        else p(c).getString("bgName", null) ?: "Свой файл"
+    fun bgVolume(c: Context) = p(c).getInt("bgVolume", 50).coerceIn(5, 100)
 
-    fun saveTanpura(c: Context, on: Boolean, tonic: Int, first: String, volume: Int) {
+    fun saveBg(c: Context, on: Boolean, source: String, name: String?, volume: Int) {
         p(c).edit()
-            .putBoolean("tanpura", on)
-            .putInt("tanpuraTonic", tonic)
-            .putString("tanpuraFirst", first)
-            .putInt("tanpuraVolume", volume)
+            .putBoolean("bgSound", on)
+            .putString("bgSource", source)
+            .putString("bgName", name)
+            .putInt("bgVolume", volume)
             .apply()
     }
 

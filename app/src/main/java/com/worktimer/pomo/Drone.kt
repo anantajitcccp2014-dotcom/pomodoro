@@ -2,73 +2,55 @@ package com.worktimer.pomo
 
 import android.content.Context
 import android.media.AudioAttributes
-import android.media.SoundPool
+import android.media.MediaPlayer
+import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 
 /**
- * Танпура во время работы: бесшовная петля из res/raw/tanpura_<тоника>_<струна>.ogg.
- * Вступает плавно, когда идёт работа, и плавно затихает на перерыве, паузе и после «Стоп».
+ * Фон во время работы: свой аудиофайл или встроенная ровная поющая чаша, по кругу.
+ * Плавно вступает, когда идёт работа, и затихает на перерыве, паузе и после «Стоп».
  * Звук идёт по громкости мультимедиа.
  */
 object Drone {
-    val NOTES = listOf(
-        "C (до)", "C♯ (до-диез)", "D (ре)", "D♯ (ре-диез)", "E (ми)", "F (фа)",
-        "F♯ (фа-диез)", "G (соль)", "G♯ (соль-диез)", "A (ля)", "A♯ (ля-диез)", "B (си)",
-    )
+    const val BOWL = "bowl"
 
     private val handler = Handler(Looper.getMainLooper())
-    private var pool: SoundPool? = null
-    private var loadedKey: String? = null
-    private var soundId = 0
-    private var loaded = false
-    private var streamId = 0
-    private var volume = 0f        // текущая громкость 0..1
-    private var target = 0f        // куда идём
-    private var wanted = false     // должна ли звучать
+    private var player: MediaPlayer? = null
+    private var playingSource: String? = null
+    private var prepared = false
+    private var volume = 0f
+    private var target = 0f
+    private var wanted = false
     private var fadeMs = 3000L
-    private var app: Context? = null
-
-    private val previewStop = Runnable { if (previewing) { previewing = false; wanted = false; fadeTo(0f, 1500) } }
     private var previewing = false
 
-    private fun pool(): SoundPool = pool ?: SoundPool.Builder()
-        .setMaxStreams(1)
-        .setAudioAttributes(
-            AudioAttributes.Builder()
-                .setUsage(AudioAttributes.USAGE_MEDIA)
-                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                .build()
-        )
-        .build().also { p ->
-            p.setOnLoadCompleteListener { _, id, status ->
-                if (id == soundId && status == 0) {
-                    loaded = true
-                    if (wanted) startStream()
-                }
-            }
-            pool = p
-        }
+    private val previewStop = Runnable {
+        if (previewing) { previewing = false; wanted = false; fadeTo(0f, 1500) }
+    }
 
-    private fun key(tonic: Int, first: String) = "tanpura_%02d_%s".format(tonic, first)
+    private fun uriFor(ctx: Context, source: String): Uri =
+        if (source == BOWL) Uri.parse("android.resource://${ctx.packageName}/${R.raw.bowl_drone}")
+        else Uri.parse(source)
 
     /** Вызывается при каждом изменении состояния таймера. */
     fun update(ctx: Context, s: TimerState) {
         if (previewing) return
-        val want = Config.tanpura(ctx) && s.running && s.phase == Phase.WORK
-        if (want) play(ctx, Config.tanpuraTonic(ctx), Config.tanpuraFirst(ctx), Config.tanpuraVolume(ctx), 3000)
+        val want = Config.bgSound(ctx) && s.running && s.phase == Phase.WORK
+        if (want) play(ctx, Config.bgSource(ctx), Config.bgVolume(ctx), 3000)
         else if (wanted) {
             wanted = false
             fadeTo(0f, 1800)
         }
     }
 
-    /** Прослушать в настройках (10 секунд). */
-    fun preview(ctx: Context, tonic: Int, first: String, vol: Int) {
+    /** Прослушать в настройках (15 секунд). Возвращает false, если файл не открылся. */
+    fun preview(ctx: Context, source: String, vol: Int): Boolean {
         previewing = true
         handler.removeCallbacks(previewStop)
-        play(ctx, tonic, first, vol, 800)
-        handler.postDelayed(previewStop, 10_000)
+        val ok = play(ctx, source, vol, 800)
+        if (ok) handler.postDelayed(previewStop, 15_000) else previewing = false
+        return ok
     }
 
     fun stopPreview() {
@@ -79,34 +61,60 @@ object Drone {
         fadeTo(0f, 600)
     }
 
-    private fun play(ctx: Context, tonic: Int, first: String, vol: Int, fade: Long) {
-        app = ctx.applicationContext
-        val k = key(tonic, first)
+    private fun play(ctx: Context, source: String, vol: Int, fade: Long): Boolean {
+        val app = ctx.applicationContext
         wanted = true
         fadeMs = fade
-        target = (vol.coerceIn(0, 100) / 100f)
-        if (k != loadedKey) {
-            val p = pool()
-            if (streamId != 0) { p.stop(streamId); streamId = 0 }
-            if (soundId != 0) p.unload(soundId)
-            val res = app!!.resources.getIdentifier(k, "raw", app!!.packageName)
-            if (res == 0) return
-            loaded = false
-            loadedKey = k
+        target = vol.coerceIn(0, 100) / 100f
+        if (source != playingSource || player == null) {
+            release()
+            val mp = MediaPlayer()
+            try {
+                mp.setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build()
+                )
+                mp.setDataSource(app, uriFor(app, source))
+                mp.isLooping = true
+                mp.setVolume(0f, 0f)
+                mp.setOnPreparedListener {
+                    if (player !== mp) return@setOnPreparedListener
+                    prepared = true
+                    if (wanted) { it.start(); fadeTo(target, fadeMs) }
+                }
+                mp.setOnErrorListener { _, _, _ ->
+                    if (player === mp) release()
+                    true
+                }
+                mp.prepareAsync()
+            } catch (e: Exception) {
+                mp.release()
+                wanted = false
+                return false
+            }
+            player = mp
+            playingSource = source
+            prepared = false
             volume = 0f
-            soundId = p.load(app, res, 1)
-            return // начнётся по окончании загрузки
+            return true
         }
-        if (loaded) startStream()
+        val mp = player ?: return false
+        if (prepared) {
+            if (!mp.isPlaying) mp.start()
+            fadeTo(target, fadeMs)
+        }
+        return true
     }
 
-    private fun startStream() {
-        val p = pool ?: return
-        if (streamId == 0) {
-            volume = 0f
-            streamId = p.play(soundId, 0f, 0f, 1, -1, 1f)
-        }
-        fadeTo(target, fadeMs)
+    private fun release() {
+        handler.removeCallbacks(fadeStep)
+        player?.let { runCatching { it.stop() }; it.release() }
+        player = null
+        playingSource = null
+        prepared = false
+        volume = 0f
     }
 
     // ----- плавная громкость -----
@@ -117,17 +125,13 @@ object Drone {
 
     private val fadeStep = object : Runnable {
         override fun run() {
-            val p = pool ?: return
+            val mp = player ?: return
             val f = ((System.currentTimeMillis() - fadeStart).toFloat() / fadeLen).coerceIn(0f, 1f)
             volume = fadeFrom + (fadeTarget - fadeFrom) * f
-            // квадрат — на слух ровнее
-            val v = volume * volume
-            if (streamId != 0) p.setVolume(streamId, v, v)
+            val v = volume * volume  // на слух ровнее
+            runCatching { mp.setVolume(v, v) }
             if (f < 1f) handler.postDelayed(this, 40)
-            else if (fadeTarget == 0f && streamId != 0) {
-                p.stop(streamId)
-                streamId = 0
-            }
+            else if (fadeTarget == 0f) runCatching { if (mp.isPlaying) mp.pause() }
         }
     }
 

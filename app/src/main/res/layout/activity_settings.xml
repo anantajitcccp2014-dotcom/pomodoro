@@ -398,21 +398,21 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
-            android:text="Танпура"
+            android:text="Фон во время работы"
             android:textStyle="bold" />
 
         <com.google.android.material.materialswitch.MaterialSwitch
-            android:id="@+id/tanpuraSwitch"
+            android:id="@+id/bgSwitch"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="4dp"
-            android:text="Танпура во время работы" />
+            android:text="Звучать во время работы" />
 
         <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:alpha="0.65"
-            android:text="Ровный звук танпуры, пока идёт работа. Плавно вступает в начале и затихает на перерыве и паузе. Громкость — как у мультимедиа."
+            android:text="Играет по кругу, пока идёт работа: плавно вступает в начале и затихает на перерыве и паузе, потом продолжается с того же места. Громкость — как у мультимедиа."
             android:textSize="13sp" />
 
         <LinearLayout
@@ -423,67 +423,25 @@
             android:orientation="horizontal">
 
             <TextView
+                android:id="@+id/bgName"
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:text="Са (тоника)"
+                android:ellipsize="end"
+                android:maxLines="2"
                 android:textSize="15sp" />
 
             <com.google.android.material.button.MaterialButton
-                android:id="@+id/tanpuraTonicButton"
+                android:id="@+id/bgChange"
                 style="@style/Widget.Material3.Button.TonalButton"
                 android:layout_width="wrap_content"
-                android:layout_height="wrap_content" />
+                android:layout_height="wrap_content"
+                android:layout_marginStart="8dp"
+                android:text="Сменить" />
         </LinearLayout>
 
         <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:text="Первая струна"
-            android:textSize="15sp" />
-
-        <com.google.android.material.button.MaterialButtonToggleGroup
-            android:id="@+id/tanpuraFirstGroup"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            app:selectionRequired="true"
-            app:singleSelection="true">
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/tanpuraPa"
-                style="@style/Widget.Material3.Button.OutlinedButton"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Па" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/tanpuraMa"
-                style="@style/Widget.Material3.Button.OutlinedButton"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Ма" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/tanpuraNi"
-                style="@style/Widget.Material3.Button.OutlinedButton"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_weight="1"
-                android:text="Ни" />
-        </com.google.android.material.button.MaterialButtonToggleGroup>
-
-        <TextView
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:alpha="0.65"
-            android:text="Па — обычная настройка. Ма — как для Малкаунса, Ни — как для Марвы или Пурии."
-            android:textSize="13sp" />
-
-        <TextView
-            android:id="@+id/tanpuraVolumeLabel"
+            android:id="@+id/bgVolumeLabel"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
@@ -491,7 +449,7 @@
             android:textSize="14sp" />
 
         <com.google.android.material.slider.Slider
-            android:id="@+id/tanpuraVolumeSlider"
+            android:id="@+id/bgVolumeSlider"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:stepSize="5"
@@ -499,7 +457,7 @@
             android:valueTo="100" />
 
         <com.google.android.material.button.MaterialButton
-            android:id="@+id/tanpuraPreview"
+            android:id="@+id/bgPreview"
             style="@style/Widget.Material3.Button.TonalButton"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
