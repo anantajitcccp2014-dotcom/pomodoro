@@ -7,4 +7,9 @@
     <color name="chart_text">#5A666C</color>
     <color name="chart_grid">#DCE6EB</color>
     <color name="icon_bg">#E3F4F8</color>
+    <!-- фон экрана по фазам -->
+    <color name="bg_idle">#F4FAFC</color>
+    <color name="bg_work">#D9EFF8</color>
+    <color name="bg_rest">#D6F2EE</color>
+    <color name="bg_paused">#E9EDEF</color>
 </resources>

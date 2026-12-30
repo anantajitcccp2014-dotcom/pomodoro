@@ -1,6 +1,8 @@
 package com.worktimer.pomo
 
 import android.Manifest
+import android.animation.ArgbEvaluator
+import android.animation.ValueAnimator
 import android.content.Intent
 import android.content.SharedPreferences
 import android.content.pm.PackageManager
@@ -17,8 +19,12 @@ import android.view.WindowManager
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.progressindicator.LinearProgressIndicator
@@ -44,6 +50,19 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
     private lateinit var bigGoalText: TextView
     private lateinit var bigProgress: LinearProgressIndicator
     private lateinit var bigGoalDetails: TextView
+    private lateinit var root: View
+    private lateinit var bowl: BowlView
+    private lateinit var focusOverlay: View
+    private lateinit var focusPhase: TextView
+    private lateinit var focusBowl: BowlView
+    private lateinit var focusTimer: TextView
+    private lateinit var focusCycle: TextView
+
+    private var focusMode = false
+    private var bgColor = 0
+    private var bgTarget = 0
+    private var bgAnim: ValueAnimator? = null
+    private lateinit var backCallback: OnBackPressedCallback
 
     private var workData: Map<LocalDate, Map<String, Long>> = emptyMap()
     private var pomoData: Map<LocalDate, Map<String, Int>> = emptyMap()
@@ -78,6 +97,24 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         bigGoalText = findViewById(R.id.bigGoalText)
         bigProgress = findViewById(R.id.bigProgress)
         bigGoalDetails = findViewById(R.id.bigGoalDetails)
+        root = findViewById(R.id.root)
+        bowl = findViewById(R.id.bowl)
+        focusOverlay = findViewById(R.id.focusOverlay)
+        focusPhase = findViewById(R.id.focusPhase)
+        focusBowl = findViewById(R.id.focusBowl)
+        focusTimer = findViewById(R.id.focusTimer)
+        focusCycle = findViewById(R.id.focusCycle)
+
+        bgColor = ContextCompat.getColor(this, R.color.bg_idle)
+        bgTarget = bgColor
+        applyBg(bgColor)
+        timerText.setOnClickListener { setFocus(true) }
+        bowl.setOnClickListener { setFocus(true) }
+        focusOverlay.setOnClickListener { setFocus(false) }
+        backCallback = object : OnBackPressedCallback(false) {
+            override fun handleOnBackPressed() = setFocus(false)
+        }
+        onBackPressedDispatcher.addCallback(this, backCallback)
 
         mainButton.setOnClickListener {
             val s = Engine.load(this)
@@ -196,8 +233,11 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         skipButton.isEnabled = s.phase != Phase.IDLE && !s.overtime
         stopButton.isEnabled = s.phase != Phase.IDLE || s.cycle > 0
 
-        // Не гасить экран, пока таймер идёт и приложение открыто.
-        val keep = s.running && Config.keepScreen(this)
+        // Цвет фона по фазе, чаша и режим «фокус»
+        renderVisual(s, now, color)
+
+        // Не гасить экран, пока таймер идёт (или открыт режим «фокус»).
+        val keep = (s.running && Config.keepScreen(this)) || focusMode
         if (keep != keepingScreen) {
             if (keep) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
             else window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
@@ -205,6 +245,82 @@ class MainActivity : AppCompatActivity(), SharedPreferences.OnSharedPreferenceCh
         }
 
         renderStats(s, now)
+    }
+
+    // ---------------- визуал: фон, чаша, фокус ----------------
+
+    private fun renderVisual(s: TimerState, now: Long, color: Int) {
+        val bgRes = when {
+            s.phase == Phase.IDLE -> R.color.bg_idle
+            !s.running -> R.color.bg_paused
+            s.phase.isBreak -> R.color.bg_rest
+            else -> R.color.bg_work
+        }
+        animateBg(ContextCompat.getColor(this, bgRes))
+
+        val progress = when {
+            s.phase == Phase.IDLE -> 0f
+            s.overtime -> 1f
+            else -> {
+                val d = Engine.durationMs(this, s.phase).coerceAtLeast(1L)
+                1f - s.remaining(now).toFloat() / d
+            }
+        }
+        val bowlColor = if (s.phase != Phase.IDLE && !s.running)
+            ContextCompat.getColor(this, R.color.chart_text) else color
+        val flowing = s.running && !s.overtime
+        bowl.setState(progress, bowlColor, flowing, s.overtime)
+
+        if (focusMode) {
+            focusPhase.text = phaseText.text
+            focusPhase.setTextColor(color)
+            focusTimer.text = timerText.text
+            focusTimer.setTextColor(color)
+            focusTimer.alpha = timerText.alpha
+            focusCycle.text = cycleText.text
+            focusCycle.setTextColor(color)
+            focusBowl.setState(progress, bowlColor, flowing, s.overtime)
+        }
+    }
+
+    private fun animateBg(to: Int) {
+        if (to == bgTarget) return
+        bgTarget = to
+        bgAnim?.cancel()
+        bgAnim = ValueAnimator.ofObject(ArgbEvaluator(), bgColor, to).apply {
+            duration = 600
+            addUpdateListener { applyBg(it.animatedValue as Int) }
+            start()
+        }
+    }
+
+    private fun applyBg(c: Int) {
+        bgColor = c
+        root.setBackgroundColor(c)
+        focusOverlay.setBackgroundColor(c)
+        @Suppress("DEPRECATION")
+        window.statusBarColor = c
+        @Suppress("DEPRECATION")
+        window.navigationBarColor = c
+    }
+
+    private fun setFocus(on: Boolean) {
+        if (focusMode == on) return
+        focusMode = on
+        backCallback.isEnabled = on
+        val ctrl = WindowCompat.getInsetsController(window, window.decorView)
+        if (on) {
+            focusOverlay.alpha = 0f
+            focusOverlay.visibility = View.VISIBLE
+            focusOverlay.animate().alpha(1f).setDuration(250).start()
+            ctrl.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            ctrl.hide(WindowInsetsCompat.Type.systemBars())
+        } else {
+            focusOverlay.animate().alpha(0f).setDuration(200)
+                .withEndAction { focusOverlay.visibility = View.GONE }.start()
+            ctrl.show(WindowInsetsCompat.Type.systemBars())
+        }
+        render()
     }
 
     private fun renderProject() {

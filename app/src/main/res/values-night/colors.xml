@@ -5,4 +5,9 @@
     <color name="on_phase">#00303D</color>
     <color name="chart_text">#A9B4B9</color>
     <color name="chart_grid">#30393D</color>
+    <!-- фон экрана по фазам -->
+    <color name="bg_idle">#0F1416</color>
+    <color name="bg_work">#0B2633</color>
+    <color name="bg_rest">#0A2B29</color>
+    <color name="bg_paused">#22272A</color>
 </resources>
