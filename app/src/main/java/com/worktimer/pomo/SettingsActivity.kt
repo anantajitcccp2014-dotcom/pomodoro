@@ -101,11 +101,11 @@ class SettingsActivity : AppCompatActivity() {
         val bgVolLabel = findViewById<TextView>(R.id.bgVolumeLabel)
         val bgVol = findViewById<com.google.android.material.slider.Slider>(R.id.bgVolumeSlider)
         bgSource = Config.bgSource(this)
-        bgSourceName = if (bgSource == Drone.BOWL) null else Config.bgName(this)
+        bgSourceName = if (Drone.isBowl(bgSource)) null else Config.bgName(this)
         bgSwitch.isChecked = Config.bgSound(this)
         bgVol.value = Config.bgVolume(this).toFloat()
         fun showBg() {
-            bgNameView.text = if (bgSource == Drone.BOWL) "Поющая чаша (ровный звук)" else (bgSourceName ?: "Свой файл")
+            bgNameView.text = if (Drone.isBowl(bgSource)) Drone.bowlName(bgSource) else (bgSourceName ?: "Свой файл")
             bgVolLabel.text = "Громкость фона: ${bgVol.value.toInt()}%"
         }
         showBg()
@@ -114,12 +114,13 @@ class SettingsActivity : AppCompatActivity() {
         findViewById<MaterialButton>(R.id.bgChange).setOnClickListener {
             MaterialAlertDialogBuilder(this)
                 .setTitle("Фон во время работы")
-                .setItems(arrayOf("Поющая чаша (ровный звук)", "Выбрать аудиофайл…")) { _, which ->
-                    if (which == 0) {
+                .setItems((Drone.BOWLS.map { it.second } + "Выбрать аудиофайл…").toTypedArray()) { _, which ->
+                    if (which < Drone.BOWLS.size) {
                         Drone.stopPreview()
-                        bgSource = Drone.BOWL
+                        bgSource = Drone.BOWLS[which].first
                         bgSourceName = null
                         showBg()
+                        Drone.preview(this, bgSource, bgVol.value.toInt())
                     } else runCatching { bgFilePicker.launch(arrayOf("audio/*")) }
                 }
                 .show()

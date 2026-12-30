@@ -43,7 +43,7 @@ object Config {
     /** Источник: Drone.BOWL или адрес выбранного файла. */
     fun bgSource(c: Context) = p(c).getString("bgSource", Drone.BOWL) ?: Drone.BOWL
     fun bgName(c: Context): String =
-        if (bgSource(c) == Drone.BOWL) "Поющая чаша (ровный звук)"
+        if (Drone.isBowl(bgSource(c))) Drone.bowlName(bgSource(c))
         else p(c).getString("bgName", null) ?: "Свой файл"
     fun bgVolume(c: Context) = p(c).getInt("bgVolume", 50).coerceIn(5, 100)
 

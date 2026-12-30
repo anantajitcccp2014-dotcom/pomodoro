@@ -13,7 +13,21 @@ import android.os.Looper
  * Звук идёт по громкости мультимедиа.
  */
 object Drone {
-    const val BOWL = "bowl"
+    /** Встроенная чаша по умолчанию — средняя. */
+    const val BOWL = "bowl172"
+
+    /** Встроенные чаши: источник → название. */
+    val BOWLS = listOf(
+        "bowl98" to "Поющая чаша, очень большая (~98 Гц)",
+        "bowl131" to "Поющая чаша, большая (~131 Гц)",
+        "bowl172" to "Поющая чаша, средняя (~172 Гц)",
+        "bowl262" to "Поющая чаша, малая (~262 Гц)",
+    )
+
+    fun isBowl(source: String) = source.startsWith("bowl")
+
+    fun bowlName(source: String): String =
+        BOWLS.firstOrNull { it.first == source }?.second ?: BOWLS[2].second
 
     private val handler = Handler(Looper.getMainLooper())
     private var player: MediaPlayer? = null
@@ -29,9 +43,13 @@ object Drone {
         if (previewing) { previewing = false; wanted = false; fadeTo(0f, 1500) }
     }
 
-    private fun uriFor(ctx: Context, source: String): Uri =
-        if (source == BOWL) Uri.parse("android.resource://${ctx.packageName}/${R.raw.bowl_drone}")
-        else Uri.parse(source)
+    private fun uriFor(ctx: Context, source: String): Uri {
+        if (!isBowl(source)) return Uri.parse(source)
+        val hz = source.removePrefix("bowl").ifEmpty { "172" }
+        var res = ctx.resources.getIdentifier("bowl_drone_$hz", "raw", ctx.packageName)
+        if (res == 0) res = ctx.resources.getIdentifier("bowl_drone_172", "raw", ctx.packageName)
+        return Uri.parse("android.resource://${ctx.packageName}/$res")
+    }
 
     /** Вызывается при каждом изменении состояния таймера. */
     fun update(ctx: Context, s: TimerState) {
